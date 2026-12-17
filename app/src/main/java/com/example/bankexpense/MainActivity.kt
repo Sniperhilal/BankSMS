@@ -24,10 +24,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ShowChart
-import androidx.compose.material.icons.filled.List
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -44,9 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.bankexpense.data.AllowedSenderEntity
-import com.example.bankexpense.data.CategoryEntity
-import com.example.bankexpense.data.TransactionEntity
+import com.example.bankexpense.data.CategoryItem
+import com.example.bankexpense.data.TransactionItem
 import com.example.bankexpense.excel.XlsxWriter
 import com.example.bankexpense.ui.*
 import kotlinx.coroutines.flow.StateFlow
@@ -75,14 +74,14 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppRoot(vm: MainViewModel = viewModel()) {
-    var selectedTab by remember { mutableStateOf(0) } // 0 = الجدول, 1 = الداشبورد
+    var selectedTab by remember { mutableStateOf(0) }
     val context = LocalContext.current
     val filtered by vm.filteredTransactions.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    var editingCategoryTx by remember { mutableStateOf<TransactionEntity?>(null) }
-    var editingDateTx by remember { mutableStateOf<TransactionEntity?>(null) }
+    var editingCategoryTx by remember { mutableStateOf<TransactionItem?>(null) }
+    var editingDateTx by remember { mutableStateOf<TransactionItem?>(null) }
     var showAddCash by remember { mutableStateOf(false) }
     var showSendersDialog by remember { mutableStateOf(false) }
 
@@ -90,7 +89,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("مصروفات البنك V3") },
+                title = { Text("مصروفات البنك V4") },
                 actions = {
                     IconButton(onClick = { showSendersDialog = true }) {
                         Icon(Icons.Default.Settings, contentDescription = "إعدادات البنوك")
@@ -106,7 +105,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
                 NavigationBarItem(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    icon = { Icon(Icons.Default.List, null) },
+                    icon = { Icon(Icons.Default.Menu, null) },
                     label = { Text("المصروفات") }
                 )
                 NavigationBarItem(
@@ -182,6 +181,8 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
     if (showAddCash) {
         AddCashDialog(
             categoriesFlow = vm.categories,
+            onAddMain = { vm.addMainCategory(it) },
+            onAddSub = { main, sub -> vm.addSubCategory(main, sub) },
             onSave = { ts, amt, curr, merch, online, main, sub ->
                 vm.addManualCash(ts, amt, curr, merch, online, main, sub)
                 showAddCash = false
@@ -202,11 +203,11 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
 
 @Composable
 fun TransactionsTableScreen(
-    transactionsFlow: StateFlow<List<TransactionEntity>>,
-    onToggleOnline: (TransactionEntity, Boolean) -> Unit,
-    onClickCategory: (TransactionEntity) -> Unit,
-    onClickDate: (TransactionEntity) -> Unit,
-    onDelete: (TransactionEntity) -> Unit
+    transactionsFlow: StateFlow<List<TransactionItem>>,
+    onToggleOnline: (TransactionItem, Boolean) -> Unit,
+    onClickCategory: (TransactionItem) -> Unit,
+    onClickDate: (TransactionItem) -> Unit,
+    onDelete: (TransactionItem) -> Unit
 ) {
     val list by transactionsFlow.collectAsState()
     val scroll = rememberScrollState()
@@ -227,7 +228,7 @@ fun TransactionsTableScreen(
 
             if (list.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("لا توجد معاملات.\\nأضف اسم البنك من الإعدادات ⚙️ أو انتظر رسائل البنك.", textAlign = TextAlign.Center)
+                    Text("لا توجد معاملات.\nأضف اسم البنك من الإعدادات ⚙️ أو انتظر رسائل البنك.", textAlign = TextAlign.Center)
                 }
             } else {
                 LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
@@ -254,24 +255,24 @@ fun HeaderCell(text: String, width: Dp) {
 
 @Composable
 fun TableRowItem(
-    tx: TransactionEntity,
-    onToggleOnline: (TransactionEntity, Boolean) -> Unit,
-    onClickCategory: (TransactionEntity) -> Unit,
-    onClickDate: (TransactionEntity) -> Unit,
-    onDelete: (TransactionEntity) -> Unit
+    tx: TransactionItem,
+    onToggleOnline: (TransactionItem, Boolean) -> Unit,
+    onClickCategory: (TransactionItem) -> Unit,
+    onClickDate: (TransactionItem) -> Unit,
+    onDelete: (TransactionItem) -> Unit
 ) {
-    val fmt = remember { SimpleDateFormat("dd/MM/yy\\nHH:mm", Locale.getDefault()) }
+    val fmt = remember { SimpleDateFormat("dd/MM/yy\nHH:mm", Locale.getDefault()) }
     val cardLabel = when {
         tx.cardType.equals("IPN TRANSFER", true) -> "IPN TRANSFER"
         tx.cardType.equals("Cash", true) -> "Cash"
-        tx.cardNumber.isNotBlank() -> "${tx.cardType}\\n${tx.cardNumber}"
+        tx.cardNumber.isNotBlank() -> "${tx.cardType}\n${tx.cardNumber}"
         else -> tx.cardType
     }
     val isIpnOrCash = tx.cardType.equals("IPN TRANSFER", true) || tx.cardType.equals("Cash", true)
     val catLabel = when {
         tx.mainCategory.isBlank() -> "اضغط للتصنيف +"
         tx.subCategory.isBlank() -> tx.mainCategory
-        else -> "${tx.mainCategory}\\n(${tx.subCategory})"
+        else -> "${tx.mainCategory}\n(${tx.subCategory})"
     }
 
     Column(Modifier.fillMaxWidth()) {
@@ -308,23 +309,14 @@ fun TableRowItem(
             )
 
             Column(Modifier.width(170.dp).padding(horizontal = 2.dp)) {
-                if (isIpnOrCash) {
-                    Text(
-                        tx.merchant.ifBlank { "-" },
-                        fontSize = 11.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                } else {
-                    Text(
-                        tx.merchant.ifBlank { "-" },
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+                Text(
+                    tx.merchant.ifBlank { if (isIpnOrCash) "-" else "-" },
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                     Checkbox(
                         checked = tx.isOnline,
@@ -467,7 +459,7 @@ fun DashboardScreen(vm: MainViewModel) {
 
 @Composable
 fun EditDateDialog(
-    tx: TransactionEntity,
+    tx: TransactionItem,
     onConfirm: (Long) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -512,9 +504,9 @@ fun EditDateDialog(
 
 @Composable
 fun SendersDialog(
-    sendersFlow: StateFlow<List<AllowedSenderEntity>>,
+    sendersFlow: StateFlow<List<String>>,
     onAdd: (String) -> Unit,
-    onRemove: (AllowedSenderEntity) -> Unit,
+    onRemove: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val senders by sendersFlow.collectAsState()
@@ -549,7 +541,7 @@ fun SendersDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(s.senderName, fontWeight = FontWeight.Medium)
+                            Text(s, fontWeight = FontWeight.Medium)
                             IconButton(onClick = { onRemove(s) }) {
                                 Icon(Icons.Default.Delete, contentDescription = "حذف", tint = Color.Red)
                             }
@@ -565,9 +557,28 @@ fun SendersDialog(
 }
 
 @Composable
+fun ChunkedChips(items: List<String>, selected: String, onSelect: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        items.chunked(2).forEach { rowItems ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                rowItems.forEach { item ->
+                    FilterChip(
+                        selected = selected == item,
+                        onClick = { onSelect(item) },
+                        label = { Text(item.ifBlank { "بدون فرعي" }, fontSize = 12.sp, maxLines = 1) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
 fun CategoryPickerDialog(
-    tx: TransactionEntity,
-    categoriesFlow: StateFlow<List<CategoryEntity>>,
+    tx: TransactionItem,
+    categoriesFlow: StateFlow<List<CategoryItem>>,
     onAddMain: (String) -> Unit,
     onAddSub: (String, String) -> Unit,
     onConfirm: (String, String) -> Unit,
@@ -589,15 +600,9 @@ fun CategoryPickerDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("التصنيف الرئيسي:", fontWeight = FontWeight.Bold)
-                FlowRowSimple(mains) { main ->
-                    FilterChip(
-                        selected = selectedMain == main,
-                        onClick = {
-                            selectedMain = main
-                            selectedSub = ""
-                        },
-                        label = { Text(main, fontSize = 12.sp) }
-                    )
+                ChunkedChips(mains, selectedMain) { main ->
+                    selectedMain = main
+                    selectedSub = ""
                 }
                 TextButton(onClick = { addingMain = !addingMain; addingSub = false; newName = "" }) {
                     Text("+ إضافة تصنيف رئيسي")
@@ -620,12 +625,8 @@ fun CategoryPickerDialog(
                 if (selectedMain.isNotBlank()) {
                     HorizontalDivider()
                     Text("التصنيف الفرعي:", fontWeight = FontWeight.Bold)
-                    FlowRowSimple(listOf("") + subs) { sub ->
-                        FilterChip(
-                            selected = selectedSub == sub,
-                            onClick = { selectedSub = sub },
-                            label = { Text(if (sub.isBlank()) "بدون فرعي" else sub, fontSize = 12.sp) }
-                        )
+                    ChunkedChips(listOf("") + subs, selectedSub) { sub ->
+                        selectedSub = sub
                     }
                     TextButton(onClick = { addingSub = !addingSub; addingMain = false; newName = "" }) {
                         Text("+ إضافة تصنيف فرعي داخل ($selectedMain)")
@@ -657,17 +658,11 @@ fun CategoryPickerDialog(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun FlowRowSimple(items: List<String>, content: @Composable (String) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        items.forEach { content(it) }
-    }
-}
-
 @Composable
 fun AddCashDialog(
-    categoriesFlow: StateFlow<List<CategoryEntity>>,
+    categoriesFlow: StateFlow<List<CategoryItem>>,
+    onAddMain: (String) -> Unit,
+    onAddSub: (String, String) -> Unit,
     onSave: (Long, Double, String, String, Boolean, String, String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -682,6 +677,8 @@ fun AddCashDialog(
     var main by remember { mutableStateOf(mains.firstOrNull() ?: "") }
     val subs = categories.filter { it.mainName == main && it.subName.isNotBlank() }.map { it.subName }.distinct()
     var sub by remember { mutableStateOf("") }
+    var newMainText by remember { mutableStateOf("") }
+    var newSubText by remember { mutableStateOf("") }
     val dateFmt = remember { SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()) }
 
     AlertDialog(
@@ -714,9 +711,30 @@ fun AddCashDialog(
                 HorizontalDivider()
                 Text("التصنيف الرئيسي:", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 DropdownSelector(mains, main) { main = it; sub = "" }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(value = newMainText, onValueChange = { newMainText = it }, label = { Text("+ تصنيف رئيسي جديد") }, modifier = Modifier.weight(1f), singleLine = true)
+                    TextButton(onClick = {
+                        if (newMainText.isNotBlank()) {
+                            onAddMain(newMainText)
+                            main = newMainText.trim()
+                            sub = ""
+                            newMainText = ""
+                        }
+                    }) { Text("إضافة") }
+                }
                 if (subs.isNotEmpty()) {
                     Text("التصنيف الفرعي:", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     DropdownSelector(listOf("") + subs, sub) { sub = it }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(value = newSubText, onValueChange = { newSubText = it }, label = { Text("+ تصنيف فرعي جديد") }, modifier = Modifier.weight(1f), singleLine = true)
+                    TextButton(onClick = {
+                        if (main.isNotBlank() && newSubText.isNotBlank()) {
+                            onAddSub(main, newSubText)
+                            sub = newSubText.trim()
+                            newSubText = ""
+                        }
+                    }) { Text("إضافة") }
                 }
             }
         },
@@ -754,7 +772,7 @@ fun DropdownSelector(options: List<String>, selected: String, onSelect: (String)
     }
 }
 
-private fun exportExcel(context: Context, list: List<TransactionEntity>) {
+private fun exportExcel(context: Context, list: List<TransactionItem>) {
     if (list.isEmpty()) return
     val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
     val headers = listOf("التاريخ", "البنك", "نوع ورقم الكارت", "القيمة", "العملة", "المتجر", "أونلاين", "التصنيف الرئيسي", "التصنيف الفرعي", "الرصيد المتبقي")

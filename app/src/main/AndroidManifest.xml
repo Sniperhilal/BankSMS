@@ -5,7 +5,7 @@
 
     <application
         android:allowBackup="true"
-        android:label="BankExpense V3"
+        android:label="مصروفات البنك V4"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:supportsRtl="true">
 

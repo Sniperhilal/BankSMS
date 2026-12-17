@@ -4,7 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
-import com.example.bankexpense.data.AppDatabase
+import com.example.bankexpense.data.AppRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -14,25 +14,17 @@ class SmsReceiver : BroadcastReceiver() {
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
         val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent) ?: return
         val appContext = context.applicationContext
+        val repo = AppRepository.getInstance(appContext)
+        val allowed = repo.getAllowedSendersSync()
 
-        CoroutineScope(Dispatchers.IO).launch {
-            val db = AppDatabase.getInstance(appContext)
-            val allowed = db.allowedSenderDao().getAllOnce().map { it.senderName }
+        for (sms in messages) {
+            val body = sms.messageBody ?: continue
+            val sender = sms.originatingAddress ?: ""
+            if (!SmsParser.isAllowedSender(sender, allowed)) continue
 
-            for (sms in messages) {
-                val body = sms.messageBody ?: continue
-                val sender = sms.originatingAddress ?: ""
-                if (!SmsParser.isAllowedSender(sender, allowed)) continue
-
-                var tx = SmsParser.parse(body, sender, sms.timestampMillis) ?: continue
-
-                if (tx.merchant.isNotBlank()) {
-                    val rule = db.merchantRuleDao().find(tx.merchant.lowercase())
-                    if (rule != null) {
-                        tx = tx.copy(mainCategory = rule.mainCategory, subCategory = rule.subCategory)
-                    }
-                }
-                db.transactionDao().insert(tx)
+            val tx = SmsParser.parse(body, sender, sms.timestampMillis) ?: continue
+            CoroutineScope(Dispatchers.IO).launch {
+                repo.addTransactionFromSms(tx)
             }
         }
     }

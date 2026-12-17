@@ -1,10 +1,11 @@
 package com.example.bankexpense.sms
 
-import com.example.bankexpense.data.TransactionEntity
+import com.example.bankexpense.data.TransactionItem
 
 object SmsParser {
 
-    fun normalize(s: String): String = s.lowercase().replace(" ", "").replace("-", "").replace("_", "").trim()
+    fun normalize(s: String): String =
+        s.lowercase().replace(" ", "").replace("-", "").replace("_", "").trim()
 
     fun isAllowedSender(sender: String, allowedList: List<String>): Boolean {
         if (allowedList.isEmpty()) return false
@@ -15,26 +16,28 @@ object SmsParser {
         }
     }
 
-    fun parse(smsBody: String, sender: String, smsTimestamp: Long): TransactionEntity? {
+    fun parse(smsBody: String, sender: String, smsTimestamp: Long): TransactionItem? {
         val text = smsBody.trim()
         val lower = text.lowercase()
 
-        // Ignore OTP / Promo / Non-bank messages
-        val ignoreWords = listOf("otp", "one time password", "رمز التحقق", "كود التحقق", "عرض الشحن", "هدية", "وحدات", "دقائق", "مبروك")
+        val ignoreWords = listOf(
+            "otp", "one time password", "رمز التحقق", "كود التحقق",
+            "عرض الشحن", "هدية", "وحدات", "دقائق", "مبروك", "فاتورة اورنج", "فاتت من اورنج"
+        )
         if (ignoreWords.any { it in lower }) return null
 
         val txIndicators = listOf(
             "successful transaction", "transaction", "purchase", "withdrawn", "withdrawal",
             "spent", "payment", "ipn", "instapay", "instant payment", "transfer",
-            "credit card", "debit card", "خصم", "شراء", "سحب", "تحويل", "مدفوعات", "فاتورة"
+            "credit card", "debit card", "خصم", "شراء", "سحب", "تحويل", "مدفوعات"
         )
         if (txIndicators.none { it in lower }) return null
 
-        val beforeBalance = text.split(Regex("available\\\\s+bal|رصيدك|balance|الرصيد", RegexOption.IGNORE_CASE)).firstOrNull() ?: text
+        val beforeBalance = text.split(Regex("available\\s+bal|رصيدك|balance|الرصيد", RegexOption.IGNORE_CASE)).firstOrNull() ?: text
 
         val currencyPattern = """(EGP|USD|EUR|SAR|AED|GBP|KWD|QAR|CAD|AUD|جنيه|دولار|ريال|درهم)"""
-        val amountRegex = Regex("""$currencyPattern\\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{1,2})?|[0-9]+(?:[.,][0-9]{1,2})?)""", RegexOption.IGNORE_CASE)
-        val revAmountRegex = Regex("""([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{1,2})?|[0-9]+(?:[.,][0-9]{1,2})?)\\s*$currencyPattern""", RegexOption.IGNORE_CASE)
+        val amountRegex = Regex("""$currencyPattern\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:[.,][0-9]{1,2})?)""", RegexOption.IGNORE_CASE)
+        val revAmountRegex = Regex("""([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?|[0-9]+(?:[.,][0-9]{1,2})?)\s*$currencyPattern""", RegexOption.IGNORE_CASE)
 
         val fwdMatch = amountRegex.find(beforeBalance)
         val revMatch = if (fwdMatch == null) revAmountRegex.find(beforeBalance) else null
@@ -56,14 +59,14 @@ object SmsParser {
             else -> rawCurr.uppercase()
         }
 
-        val balRegex = Regex("""available\\s+bal\\.?\\s*(EGP|USD|EUR|SAR|AED|GBP|KWD|QAR|CAD|AUD)?\\s*([0-9]+(?:[.,][0-9]{1,2})?)""", RegexOption.IGNORE_CASE)
+        val balRegex = Regex("""available\s+bal\.?\s*(EGP|USD|EUR|SAR|AED|GBP|KWD|QAR|CAD|AUD)?\s*([0-9]+(?:[.,][0-9]{1,2})?)""", RegexOption.IGNORE_CASE)
         val availableBalance = balRegex.find(text)?.groupValues?.get(2)?.replace(",", ".")?.toDoubleOrNull()
 
         val isIpn = listOf("ipn", "instapay", "instant payment", "transfer", "تحويل", "فوري", "انستاباي").any { it in lower } &&
                 !lower.contains("credit card") && !lower.contains("debit card")
 
-        val cardRegex = Regex("""(Credit|Debit|Prepaid)?\\s*Card\\s*([*Xx]+)?(\\d{4})""", RegexOption.IGNORE_CASE)
-        val cardMatch = cardRegex.find(text) ?: Regex("""[*Xx]{2,}(\\d{4})""").find(text)
+        val cardRegex = Regex("""(Credit|Debit|Prepaid)?\s*Card\s*([*Xx]+)?(\d{4})""", RegexOption.IGNORE_CASE)
+        val cardMatch = cardRegex.find(text) ?: Regex("""[*Xx]{2,}(\d{4})""").find(text)
 
         val cardType: String
         val cardNumber: String
@@ -97,12 +100,12 @@ object SmsParser {
         }
 
         val merchant = if (isIpn) "" else {
-            Regex("""@([^\\s,]+)""").find(text)?.groupValues?.get(1)?.trim()
-                ?: Regex("""(?:at|لدى|في)\\s+([A-Za-z0-9_\\-\\u0600-\\u06FF]+)""", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.trim()
+            Regex("""@([^\s,]+)""").find(text)?.groupValues?.get(1)?.trim()
+                ?: Regex("""(?:at|لدى|في)\s+([A-Za-z0-9_\-\u0600-\u06FF]+)""", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.trim()
                 ?: ""
         }
 
-        return TransactionEntity(
+        return TransactionItem(
             bankName = sender.trim(),
             cardType = cardType,
             cardNumber = cardNumber,

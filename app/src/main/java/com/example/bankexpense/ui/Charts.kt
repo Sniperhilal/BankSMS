@@ -77,7 +77,9 @@ fun CategoryBarChart(items: List<Pair<String, Double>>) {
     )
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        items.forEachIndexed { idx, (name, valAmt) ->
+        items.forEachIndexed { idx, pair ->
+            val name = pair.first
+            val valAmt = pair.second
             val color = colors[idx % colors.size]
             val fraction = (valAmt / maxVal).toFloat().coerceIn(0.02f, 1f)
             val pct = valAmt / total * 100
